@@ -1,14 +1,17 @@
 import * as React from "react"
+import { Slot } from "@radix-ui/react-slot"
 import { cn } from "@/lib/utils"
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
     variant?: 'default' | 'outline' | 'ghost' | 'destructive' | 'secondary' | 'link';
     size?: 'sm' | 'default' | 'lg' | 'icon';
+    asChild?: boolean;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-    ({ className, variant = 'default', size = 'default', ...props }, ref) => {
-        // Basic styling closer to shadcn/ui but without CVA dependency for now to reduce complexity until installs are done
+    ({ className, variant = 'default', size = 'default', asChild = false, ...props }, ref) => {
+        const Comp = asChild ? Slot : "button"
+
         const baseStyles = "inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50";
 
         const variants: Record<string, string> = {
@@ -28,7 +31,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         };
 
         return (
-            <button
+            <Comp
                 className={cn(
                     baseStyles,
                     variants[variant] || variants.default,
