@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  clerkId      String    @unique
+  email        String    @unique
+  name         String?
+  role         UserRole  @default(CUSTOMER)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  bookings     Booking[]
+  events       Event[]
+}
+
+enum UserRole {
+  CUSTOMER
+  ORGANIZER
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  name        String
+  description String
+  location    String
+  imageUrl    String?
+  startDate   DateTime
+  endDate     DateTime?
+  organizerId String
+  organizer   User     @relation(fields: [organizerId], references: [id])
+  tiers       TicketTier[]
+  bookings    Booking[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model TicketTier {
+  id          String   @id @default(cuid())
+  name        String
+  price       Float
+  capacity    Int
+  eventId     String
+  event       Event    @relation(fields: [eventId], references: [id])
+  bookings    Booking[]
+}
+
+model Booking {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id])
+  eventId     String
+  event       Event      @relation(fields: [eventId], references: [id])
+  tierId      String
+  tier        TicketTier @relation(fields: [tierId], references: [id])
+  quantity    Int        @default(1)
+  totalPrice  Float
+  status      BookingStatus @default(CONFIRMED)
+  createdAt   DateTime   @default(now())
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
