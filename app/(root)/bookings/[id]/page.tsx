@@ -4,11 +4,12 @@ import { BookingForm } from "@/components/BookingForm";
 import { Calendar, MapPin } from "lucide-react";
 
 export default async function EventDetailPage({ params }: { params: { id: string } }) {
+    const paramsData = await params;
+
     const event = await prisma.event.findUnique({
-        where: { id: params.id },
+        where: { id: paramsData.id },
         include: { tiers: true }
     });
-
     if (!event) {
         return notFound();
     }
