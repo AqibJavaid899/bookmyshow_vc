@@ -1,0 +1,555 @@
+openapi: 3.0.3
+info:
+  title: Ticketing Application API
+  description: |
+    REST API for a concert and festival ticket booking platform.
+    
+    ## Overview
+    - **Event Organizers** can create and manage events with multiple ticket tiers
+    - **Customers** can browse events and book tickets (with or without authentication)
+    - **Guest booking** is supported - no account required to purchase tickets
+    
+    ## Authentication
+    Authentication is handled via Clerk. Include the Bearer token in the Authorization header for protected endpoints.
+  version: 1.0.0
+  contact:
+    name: Ticketing App Support
+
+servers:
+  - url: http://localhost:3000/api
+    description: Development server
+
+tags:
+  - name: Events
+    description: Event listing and creation
+  - name: Bookings
+    description: Ticket booking and history
+
+paths:
+  /events:
+    get:
+      tags:
+        - Events
+      summary: List all events
+      description: |
+        Retrieves all events with their ticket tiers, sorted by start date (ascending).
+        This endpoint is public and requires no authentication.
+      operationId: getEvents
+      responses:
+        '200':
+          description: Events retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventWithTiers'
+              example:
+                - id: "clx1abc123def456"
+                  name: "Summer Music Festival 2026"
+                  description: "3-day outdoor music festival featuring top artists"
+                  location: "Central Park, New York"
+                  imageUrl: "https://example.com/festival.jpg"
+                  startDate: "2026-07-15T18:00:00.000Z"
+                  endDate: "2026-07-17T23:00:00.000Z"
+                  organizerId: "clx0user789xyz"
+                  createdAt: "2026-02-01T10:00:00.000Z"
+                  updatedAt: "2026-02-01T10:00:00.000Z"
+                  tiers:
+                    - id: "clx1tier001"
+                      name: "VIP"
+                      price: 299.99
+                      capacity: 100
+                      eventId: "clx1abc123def456"
+                    - id: "clx1tier002"
+                      name: "General Admission"
+                      price: 99.99
+                      capacity: 500
+                      eventId: "clx1abc123def456"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Internal Server Error"
+
+    post:
+      tags:
+        - Events
+      summary: Create a new event
+      description: |
+        Creates a new event with one or more ticket tiers.
+        
+        **Authentication Required:** Yes (Organizer role recommended)
+        
+        The authenticated user becomes the event organizer.
+      operationId: createEvent
+      security:
+        - ClerkAuth: []
+      requestBody:
+        required: true
+        description: Event details with ticket tiers
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventRequest'
+            example:
+              name: "Jazz Night 2026"
+              description: "An evening of smooth jazz with world-renowned musicians"
+              location: "Blue Note Jazz Club, NYC"
+              imageUrl: "https://example.com/jazz-night.jpg"
+              startDate: "2026-06-20T20:00:00.000Z"
+              endDate: "2026-06-20T23:30:00.000Z"
+              tiers:
+                - name: "VIP Table"
+                  price: 150.00
+                  capacity: 20
+                - name: "Premium Seating"
+                  price: 75.00
+                  capacity: 50
+                - name: "General Admission"
+                  price: 35.00
+                  capacity: 100
+      responses:
+        '201':
+          description: Event created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+              example:
+                id: "clx2newevent789"
+                name: "Jazz Night 2026"
+                description: "An evening of smooth jazz with world-renowned musicians"
+                location: "Blue Note Jazz Club, NYC"
+                imageUrl: "https://example.com/jazz-night.jpg"
+                startDate: "2026-06-20T20:00:00.000Z"
+                endDate: "2026-06-20T23:30:00.000Z"
+                organizerId: "clx0user789xyz"
+                createdAt: "2026-02-03T12:00:00.000Z"
+                updatedAt: "2026-02-03T12:00:00.000Z"
+        '400':
+          description: Validation error or user not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                validation_error:
+                  summary: Validation error
+                  value:
+                    error: "\"name\" is required"
+                user_not_found:
+                  summary: User not in database
+                  value:
+                    error: "User not found in database. Please contact support."
+        '401':
+          description: Unauthorized - authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Unauthorized"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Internal Server Error"
+
+  /bookings/create:
+    post:
+      tags:
+        - Bookings
+      summary: Book tickets for an event
+      description: |
+        Creates a new booking for an event tier.
+        
+        **Authentication:** Optional (supports guest checkout)
+        
+        **Capacity Check:** The system validates available capacity before confirming.
+        
+        **Guest Flow:** If not authenticated, a guest user record is created using the provided email.
+      operationId: createBooking
+      security:
+        - ClerkAuth: []
+        - {}  # Allows unauthenticated (guest) access
+      requestBody:
+        required: true
+        description: Booking details including customer information
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+            examples:
+              single_ticket:
+                summary: Book single ticket
+                value:
+                  eventId: "clx1abc123def456"
+                  tierId: "clx1tier002"
+                  quantity: 1
+                  name: "John Doe"
+                  email: "john.doe@example.com"
+              multiple_tickets:
+                summary: Book multiple tickets
+                value:
+                  eventId: "clx1abc123def456"
+                  tierId: "clx1tier001"
+                  quantity: 4
+                  name: "Jane Smith"
+                  email: "jane.smith@example.com"
+      responses:
+        '201':
+          description: Booking created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+              example:
+                id: "clx3booking456"
+                userId: "clx0user123abc"
+                eventId: "clx1abc123def456"
+                tierId: "clx1tier002"
+                quantity: 2
+                totalPrice: 199.98
+                status: "CONFIRMED"
+                createdAt: "2026-02-03T14:30:00.000Z"
+        '400':
+          description: Validation error, tier issues, or sold out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                validation_error:
+                  summary: Missing required field
+                  value:
+                    error: "\"email\" is required"
+                tier_not_found:
+                  summary: Tier not found
+                  value:
+                    error: "Tier not found"
+                invalid_tier:
+                  summary: Tier doesn't belong to event
+                  value:
+                    error: "Invalid tier for event"
+                sold_out:
+                  summary: No capacity remaining
+                  value:
+                    error: "Sold out"
+
+  /bookings/user:
+    get:
+      tags:
+        - Bookings
+      summary: Get user's booking history
+      description: |
+        Retrieves all bookings for the authenticated user.
+        
+        **Authentication Required:** Yes
+        
+        Results include full event and tier details, sorted by booking date (newest first).
+      operationId: getUserBookings
+      security:
+        - ClerkAuth: []
+      responses:
+        '200':
+          description: User's bookings retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookingWithDetails'
+              example:
+                - id: "clx3booking456"
+                  userId: "clx0user123abc"
+                  eventId: "clx1abc123def456"
+                  tierId: "clx1tier002"
+                  quantity: 2
+                  totalPrice: 199.98
+                  status: "CONFIRMED"
+                  createdAt: "2026-02-03T14:30:00.000Z"
+                  event:
+                    id: "clx1abc123def456"
+                    name: "Summer Music Festival 2026"
+                    description: "3-day outdoor music festival"
+                    location: "Central Park, New York"
+                    imageUrl: "https://example.com/festival.jpg"
+                    startDate: "2026-07-15T18:00:00.000Z"
+                    endDate: "2026-07-17T23:00:00.000Z"
+                    organizerId: "clx0org456"
+                    createdAt: "2026-02-01T10:00:00.000Z"
+                    updatedAt: "2026-02-01T10:00:00.000Z"
+                  tier:
+                    id: "clx1tier002"
+                    name: "General Admission"
+                    price: 99.99
+                    capacity: 500
+                    eventId: "clx1abc123def456"
+        '401':
+          description: Unauthorized - authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Unauthorized"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "Internal Server Error"
+
+components:
+  securitySchemes:
+    ClerkAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Clerk authentication token. 
+        Obtain from Clerk SDK after user sign-in.
+
+  schemas:
+    # ==================== REQUEST SCHEMAS ====================
+    
+    CreateEventRequest:
+      type: object
+      description: Request payload for creating a new event
+      required:
+        - name
+        - description
+        - location
+        - startDate
+        - tiers
+      properties:
+        name:
+          type: string
+          description: Event title
+          example: "Jazz Night 2026"
+        description:
+          type: string
+          description: Detailed event description
+          example: "An evening of smooth jazz"
+        location:
+          type: string
+          description: Event venue/address
+          example: "Blue Note Jazz Club, NYC"
+        imageUrl:
+          type: string
+          format: uri
+          description: "**Optional.** URL to event banner/poster image"
+          example: "https://example.com/event.jpg"
+        startDate:
+          type: string
+          format: date-time
+          description: Event start date/time (ISO 8601)
+          example: "2026-06-20T20:00:00.000Z"
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+          description: "**Optional.** Event end date/time (ISO 8601)"
+          example: "2026-06-20T23:30:00.000Z"
+        tiers:
+          type: array
+          minItems: 1
+          description: At least one ticket tier is required
+          items:
+            $ref: '#/components/schemas/TicketTierInput'
+
+    TicketTierInput:
+      type: object
+      description: Ticket tier for event creation
+      required:
+        - name
+        - price
+        - capacity
+      properties:
+        name:
+          type: string
+          description: Tier name (e.g., "VIP", "General Admission")
+          example: "VIP"
+        price:
+          type: number
+          format: float
+          minimum: 0
+          description: Ticket price (0 for free events)
+          example: 150.00
+        capacity:
+          type: integer
+          minimum: 1
+          description: Maximum tickets available for this tier
+          example: 100
+
+    CreateBookingRequest:
+      type: object
+      description: Request payload for booking tickets
+      required:
+        - eventId
+        - tierId
+        - name
+        - email
+      properties:
+        eventId:
+          type: string
+          description: ID of the event to book
+          example: "clx1abc123def456"
+        tierId:
+          type: string
+          description: ID of the selected ticket tier
+          example: "clx1tier002"
+        quantity:
+          type: integer
+          minimum: 1
+          default: 1
+          description: "**Optional.** Number of tickets (default: 1)"
+          example: 2
+        name:
+          type: string
+          description: Customer's full name
+          example: "John Doe"
+        email:
+          type: string
+          format: email
+          description: Customer's email for booking confirmation
+          example: "john.doe@example.com"
+
+    # ==================== RESPONSE SCHEMAS ====================
+
+    Event:
+      type: object
+      description: Event entity (without tiers)
+      properties:
+        id:
+          type: string
+          description: Unique event identifier (CUID)
+          example: "clx1abc123def456"
+        name:
+          type: string
+          example: "Summer Music Festival 2026"
+        description:
+          type: string
+          example: "3-day outdoor music festival"
+        location:
+          type: string
+          example: "Central Park, New York"
+        imageUrl:
+          type: string
+          nullable: true
+          example: "https://example.com/festival.jpg"
+        startDate:
+          type: string
+          format: date-time
+          example: "2026-07-15T18:00:00.000Z"
+        endDate:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2026-07-17T23:00:00.000Z"
+        organizerId:
+          type: string
+          description: User ID of the event organizer
+          example: "clx0user789xyz"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-02-01T10:00:00.000Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-02-01T10:00:00.000Z"
+
+    EventWithTiers:
+      allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            tiers:
+              type: array
+              items:
+                $ref: '#/components/schemas/TicketTier'
+
+    TicketTier:
+      type: object
+      description: Ticket pricing tier
+      properties:
+        id:
+          type: string
+          example: "clx1tier001"
+        name:
+          type: string
+          example: "VIP"
+        price:
+          type: number
+          format: float
+          example: 299.99
+        capacity:
+          type: integer
+          example: 100
+        eventId:
+          type: string
+          example: "clx1abc123def456"
+
+    Booking:
+      type: object
+      description: Booking confirmation
+      properties:
+        id:
+          type: string
+          description: Unique booking ID
+          example: "clx3booking456"
+        userId:
+          type: string
+          example: "clx0user123abc"
+        eventId:
+          type: string
+          example: "clx1abc123def456"
+        tierId:
+          type: string
+          example: "clx1tier002"
+        quantity:
+          type: integer
+          example: 2
+        totalPrice:
+          type: number
+          format: float
+          description: Calculated total (tier.price × quantity)
+          example: 199.98
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, CANCELLED]
+          example: "CONFIRMED"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-02-03T14:30:00.000Z"
+
+    BookingWithDetails:
+      allOf:
+        - $ref: '#/components/schemas/Booking'
+        - type: object
+          description: Booking with expanded event and tier info
+          properties:
+            event:
+              $ref: '#/components/schemas/Event'
+            tier:
+              $ref: '#/components/schemas/TicketTier'
+
+    Error:
+      type: object
+      description: Error response
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+          example: "Validation failed"
